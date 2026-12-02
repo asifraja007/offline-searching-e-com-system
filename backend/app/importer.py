@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import Product
 
 CSV_PATH = Path(__file__).resolve().parents[1] / "data" / "products.csv"
@@ -13,6 +14,27 @@ CSV_PATH = Path(__file__).resolve().parents[1] / "data" / "products.csv"
 
 def parse_tags(raw: str) -> list[str]:
     return [part.strip() for part in raw.split("|") if part.strip()]
+
+
+def normalize_tags(tags: list[str] | str) -> list[str]:
+    if isinstance(tags, list):
+        return tags
+    if isinstance(tags, str):
+        return parse_tags(tags)
+    return []
+
+
+def format_tags_for_db(tags: list[str]) -> str | list[str]:
+    """Format tags for database storage.
+    
+    PostgreSQL: return as list (will be stored as ARRAY)
+    SQLite: return as pipe-separated string
+    """
+    if "postgresql" in settings.database_url.lower():
+        return tags
+    else:
+        # For SQLite, store as pipe-separated string
+        return "|".join(tags)
 
 
 def import_products(db: Session, csv_path: Path | None = None) -> tuple[int, int, int]:
@@ -26,12 +48,13 @@ def import_products(db: Session, csv_path: Path | None = None) -> tuple[int, int
         reader = csv.DictReader(handle)
         for row in reader:
             sku = row["sku"].strip()
+            tags = parse_tags(row.get("tags", ""))
             payload = {
                 "name": row["name"].strip(),
                 "description": row["description"].strip(),
                 "brand": row["brand"].strip(),
                 "category": row["category"].strip(),
-                "tags": parse_tags(row.get("tags", "")),
+                "tags": format_tags_for_db(tags),
                 "price": float(row["price"]),
                 "image_url": row["image_url"].strip(),
             }
@@ -50,8 +73,17 @@ def import_products(db: Session, csv_path: Path | None = None) -> tuple[int, int
 
 
 def ensure_schema(db: Session) -> None:
-    sql_path = Path(__file__).resolve().parents[1] / "sql" / "001_init.sql"
-    statements = [chunk.strip() for chunk in sql_path.read_text(encoding="utf-8").split(";") if chunk.strip()]
-    for statement in statements:
-        db.execute(text(statement))
-    db.commit()
+    """Create schema using SQLAlchemy ORM instead of raw SQL for database compatibility"""
+    from app.db import engine, Base
+    from app.config import settings
+    
+    # For SQLite, use SQLAlchemy ORM to create tables
+    if "sqlite" in settings.database_url.lower():
+        Base.metadata.create_all(bind=engine)
+    else:
+        # For PostgreSQL, use raw SQL schema
+        sql_path = Path(__file__).resolve().parents[1] / "sql" / "001_init.sql"
+        statements = [chunk.strip() for chunk in sql_path.read_text(encoding="utf-8").split(";") if chunk.strip()]
+        for statement in statements:
+            db.execute(text(statement))
+        db.commit()

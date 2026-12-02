@@ -9,8 +9,14 @@ from sentence_transformers import SentenceTransformer
 from app.config import settings
 
 
-def product_text(name: str, description: str, brand: str, category: str, tags: list[str]) -> str:
-    tag_str = " ".join(tags or [])
+def product_text(name: str, description: str, brand: str, category: str, tags: list[str] | str) -> str:
+    """Convert tags to string, handling both list and string formats"""
+    if isinstance(tags, str):
+        # For SQLite, tags are stored as pipe-separated string
+        tag_str = tags.replace("|", " ")
+    else:
+        # For PostgreSQL, tags are stored as list
+        tag_str = " ".join(tags or [])
     return f"{name}. {brand} {category}. {description}. {tag_str}"
 
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.embeddings import get_model, load_embeddings
-from app.importer import ensure_schema, import_products
+from app.importer import ensure_schema, import_products, normalize_tags
 from app.models import Product, ProductEmbedding
 from app.schemas import HealthResponse, ImportResponse, ProductOut, ScoreBreakdown, SearchResponse
 from app.search import search_products
@@ -73,7 +73,7 @@ def search(
             description=product.description,
             brand=product.brand,
             category=product.category,
-            tags=product.tags,
+            tags=normalize_tags(product.tags),
             price=float(product.price),
             image_url=product.image_url,
             scores=ScoreBreakdown(**scores),
@@ -100,7 +100,7 @@ def product_details(product_id: int, db: Session = Depends(get_db)) -> ProductOu
         description=product.description,
         brand=product.brand,
         category=product.category,
-        tags=product.tags,
+        tags=normalize_tags(product.tags),
         price=float(product.price),
         image_url=product.image_url,
     )
